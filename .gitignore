@@ -1,0 +1,7 @@
+cookies.json
+ig_cookies/
+web_cookies/
+*.log
+__pycache__/
+botprsocial_config.json
+botprsocial_history.*
