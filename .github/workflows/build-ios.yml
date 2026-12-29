@@ -10,31 +10,35 @@ jobs:
         run: |
           mkdir -p ios-build
           tar -xzf ios/ios-scaffold.tar.gz -C ios-build
-          ls ios-build
-      - name: Install Briefcase
-        run: |
-          python3 -m pip install --upgrade pip
-          python3 -m pip install briefcase
-      - name: Briefcase create iOS
-        working-directory: ios-build
-        run: briefcase create iOS --no-input || true
-      - name: Cari project Xcode
-        run: |
-          find ios-build -name '*.xcodeproj' -maxdepth 6
-          find ios-build -name 'Info.plist' -path '*prsocial2*' | head
+          ls -la ios-build
+          ls -la ios-build/Prsocial2.xcodeproj
+      # Scaffold sudah berisi Prsocial2.xcodeproj (Swift shell), jadi
+      # Briefcase/pip tidak diperlukan. Step pip lama gagal di runner
+      # macos-15-intel karena externally-managed-environment (PEP 668).
       - name: Build unsigned
         run: |
-          PROJ=$(find ios-build -name '*.xcodeproj' -maxdepth 6 | head -1)
-          echo "PROJ=$PROJ"
-          SCHEME=$(xcodebuild -project "$PROJ" -list | awk '/Schemes:/{f=1;next} f&&NF{print $1; exit}')
-          echo "SCHEME=$SCHEME"
-          xcodebuild -project "$PROJ" -scheme "$SCHEME" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -derivedDataPath build/DD build
+          xcodebuild -project ios-build/Prsocial2.xcodeproj -list || true
+          xcodebuild -project ios-build/Prsocial2.xcodeproj \
+            -target Prsocial2 \
+            -configuration Release \
+            -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            SYMROOT="$PWD/build/Symroot" \
+            OBJROOT="$PWD/build/Objroot" \
+            build
       - name: Kemas IPA
         run: |
-          APP=$(find build/DD -name '*.app' -path '*Release-iphoneos*' | head -1)
-          echo "APP=$APP"; ls "$APP"
+          APP=$(find build/Symroot -name '*.app' -path '*Release-iphoneos*' | head -1)
+          echo "APP=$APP"
+          test -n "$APP"
+          ls -la "$APP"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist"
+          EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
+          echo "EXEC=$EXEC"
+          test -f "$APP/$EXEC"
+          file "$APP/$EXEC"
+          lipo -info "$APP/$EXEC"
           mkdir -p Payload && cp -R "$APP" Payload/
           zip -qry prsocial2-unsigned.ipa Payload
           unzip -l prsocial2-unsigned.ipa | head -30
