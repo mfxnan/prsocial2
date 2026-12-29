@@ -1,0 +1,44 @@
+name: Build iOS unsigned IPA
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Siapkan scaffold iOS
+        run: |
+          mkdir -p ios-build
+          tar -xzf ios/ios-scaffold.tar.gz -C ios-build
+          ls ios-build
+      - name: Install Briefcase
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install briefcase
+      - name: Briefcase create iOS
+        working-directory: ios-build
+        run: briefcase create iOS --no-input || true
+      - name: Cari project Xcode
+        run: |
+          find ios-build -name '*.xcodeproj' -maxdepth 6
+          find ios-build -name 'Info.plist' -path '*prsocial2*' | head
+      - name: Build unsigned
+        run: |
+          PROJ=$(find ios-build -name '*.xcodeproj' -maxdepth 6 | head -1)
+          echo "PROJ=$PROJ"
+          SCHEME=$(xcodebuild -project "$PROJ" -list | awk '/Schemes:/{f=1;next} f&&NF{print $1; exit}')
+          echo "SCHEME=$SCHEME"
+          xcodebuild -project "$PROJ" -scheme "$SCHEME" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -derivedDataPath build/DD build
+      - name: Kemas IPA
+        run: |
+          APP=$(find build/DD -name '*.app' -path '*Release-iphoneos*' | head -1)
+          echo "APP=$APP"; ls "$APP"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist"
+          mkdir -p Payload && cp -R "$APP" Payload/
+          zip -qry prsocial2-unsigned.ipa Payload
+          unzip -l prsocial2-unsigned.ipa | head -30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prsocial2-unsigned-ipa
+          path: prsocial2-unsigned.ipa
